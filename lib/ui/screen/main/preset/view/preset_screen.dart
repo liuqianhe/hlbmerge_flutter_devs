@@ -29,13 +29,6 @@ class PresetScreen extends ConsumerWidget {
       body: ListView(
         children: [
           ListTile(
-            title: const Text("开源地址 (点个赞)"),
-            subtitle: const Text(openSourceUrl),
-            onTap: () async {
-              intent.goOpenSourceUrlPage();
-            },
-          ),
-          ListTile(
             title: const Text("使用教程"),
             onTap: () async {
               intent.goTutorialUrlPage();

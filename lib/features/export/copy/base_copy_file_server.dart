@@ -24,12 +24,17 @@ abstract class BaseCopyFileServer implements BaseExportFileServer {
   Future<Tuple2<bool, String?>> exportFileByCacheItem(
     CacheItem item,
     OutputFileMode outputFileMode,
-    String? groupTitle,
-  ) async {
+    String? groupTitle, {
+    ExportProgressCallback? onProgress,
+  }) async {
+    final displayTitle = item.title ?? "未命名";
+    onProgress?.call(0.05, "正在读取缓存：$displayTitle");
     final prepareResult = await prepareData(item);
     if (!prepareResult) {
+      onProgress?.call(1.0, "导出失败：$displayTitle");
       return const Tuple2(false, "准备数据失败");
     }
+    onProgress?.call(0.5, "正在导出文件：$displayTitle");
     // 处理特殊字符
     final title = StrUtil.handleSpecialCharacters(item.title);
     groupTitle = StrUtil.handleSpecialCharacters(groupTitle);
@@ -75,7 +80,9 @@ abstract class BaseCopyFileServer implements BaseExportFileServer {
     outputPath = await FileUtil.getAvailableFilePath(outputPath);
 
     //导出文件
+    onProgress?.call(0.65, "正在导出文件：$displayTitle");
     final result = await finalExportFile(exportTargetPath, outputPath);
+    onProgress?.call(1.0, result.item1 ? "已完成：$displayTitle" : "导出失败：$displayTitle");
 
     return result;
   }
@@ -89,15 +96,24 @@ abstract class BaseCopyFileServer implements BaseExportFileServer {
   @override
   Future<List<Tuple2<CacheItem, String>>> exportFileByCacheGroup(
     CacheGroup cacheGroup,
-    OutputFileMode outputFileMode,
-  ) async {
+    OutputFileMode outputFileMode, {
+    ExportProgressCallback? onProgress,
+  }) async {
     //错误item和错误信息列表
     final errorItemList = <Tuple2<CacheItem, String>>[];
-    for (final item in cacheGroup.cacheItemList) {
+    final items = cacheGroup.cacheItemList;
+    final total = items.length;
+    for (var i = 0; i < total; i++) {
+      final item = items[i];
       final result = await exportFileByCacheItem(
         item,
         outputFileMode,
         cacheGroup.title,
+        onProgress: onProgress == null
+            ? null
+            : (fraction, message) {
+                onProgress((i + fraction) / total, message);
+              },
       );
       if (!result.item1) {
         errorItemList.add(Tuple2(item, result.item2 ?? "未知错误"));

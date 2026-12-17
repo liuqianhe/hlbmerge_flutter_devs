@@ -38,12 +38,17 @@ abstract class BaseMergeServer implements BaseExportFileServer {
   Future<Tuple2<bool, String?>> exportFileByCacheItem(
     CacheItem item,
     OutputFileMode outputFileMode,
-    String? groupTitle,
-  ) async {
+    String? groupTitle, {
+    ExportProgressCallback? onProgress,
+  }) async {
+    final displayTitle = item.title ?? "未命名";
+    onProgress?.call(0.05, "正在准备缓存：$displayTitle");
     final prepareResult = await mergeBefore(item);
     if (!prepareResult.item1) {
+      onProgress?.call(1.0, "导出失败：$displayTitle");
       return prepareResult;
     }
+    onProgress?.call(0.45, "正在合成视频：$displayTitle");
 
     // 处理特殊字符
     final title = StrUtil.handleSpecialCharacters(item.title);
@@ -55,6 +60,7 @@ abstract class BaseMergeServer implements BaseExportFileServer {
       _singleOutputPathChecked,
     );
     if (outputDirPath == null) {
+      onProgress?.call(1.0, "导出失败：$displayTitle");
       return const Tuple2(false, "输出目录创建失败");
     }
 
@@ -74,11 +80,13 @@ abstract class BaseMergeServer implements BaseExportFileServer {
     outputPath = await FileUtil.getAvailableFilePath(outputPath);
 
     //合并文件
+    onProgress?.call(0.65, "正在合成视频：$displayTitle");
     final result = await finalMerge(item,outputPath);
 
     mergeAfter(item, result, outputPath);
 
     Log.e(result);
+    onProgress?.call(1.0, result.item1 ? "已完成：$displayTitle" : "导出失败：$displayTitle");
 
     return result;
   }
@@ -90,15 +98,24 @@ abstract class BaseMergeServer implements BaseExportFileServer {
   @override
   Future<List<Tuple2<CacheItem, String>>> exportFileByCacheGroup(
       CacheGroup cacheGroup,
-      OutputFileMode outputFileMode,
-      ) async {
+      OutputFileMode outputFileMode, {
+      ExportProgressCallback? onProgress,
+      }) async {
     //错误item和错误信息列表
     final errorItemList = <Tuple2<CacheItem, String>>[];
-    for (final item in cacheGroup.cacheItemList) {
+    final items = cacheGroup.cacheItemList;
+    final total = items.length;
+    for (var i = 0; i < total; i++) {
+      final item = items[i];
       final result = await exportFileByCacheItem(
         item,
         outputFileMode,
         cacheGroup.title,
+        onProgress: onProgress == null
+            ? null
+            : (fraction, message) {
+                onProgress((i + fraction) / total, message);
+              },
       );
       if (!result.item1) {
         errorItemList.add(Tuple2(item, result.item2 ?? "未知错误"));

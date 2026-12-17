@@ -103,23 +103,39 @@ class HomeNotifier extends _$HomeNotifier with WidgetsBindingObserver {
     //错误item和错误信息列表
     final errorItemList = <Tuple2<CacheItem, String>>[];
 
-    final cancelToast = ToastUtil.showLoading("正在导出...");
+    final progressToast = ToastUtil.showProgress("正在导出...");
     String? exceptionMsg;
+    final selectedGroups =
+        cacheGroupList.where((cacheGroup) => cacheGroup.checked).toList();
+    final total = selectedGroups.fold<int>(
+      0,
+      (sum, group) => sum + group.cacheItemList.length,
+    );
+    var completed = 0;
     try {
-      for (final cacheGroup in cacheGroupList) {
-        if (cacheGroup.checked) {
-          final result = await exportFileServer.exportFileByCacheGroup(
-            cacheGroup,
-            outputFileMode,
-          );
-          errorItemList.addAll(result);
-        }
+      for (final cacheGroup in selectedGroups) {
+        final groupTotal = cacheGroup.cacheItemList.length;
+        final result = await exportFileServer.exportFileByCacheGroup(
+          cacheGroup,
+          outputFileMode,
+          onProgress: (fraction, message) {
+            final overall = total == 0
+                ? 0.0
+                : (completed + fraction * groupTotal) / total;
+            progressToast.update(
+              message: message,
+              progress: overall.clamp(0.0, 1.0),
+            );
+          },
+        );
+        completed += groupTotal;
+        errorItemList.addAll(result);
       }
     } catch (e) {
       Log.e("导出异常: $e");
       exceptionMsg = "导出异常:$e";
     } finally {
-      cancelToast();
+      progressToast.dismiss();
     }
 
     if (exceptionMsg != null) {
@@ -143,26 +159,36 @@ class HomeNotifier extends _$HomeNotifier with WidgetsBindingObserver {
     //错误item和错误信息列表
     final errorItemList = <Tuple2<CacheItem, String>>[];
 
-    final cancelToast = ToastUtil.showLoading("正在导出...");
+    final progressToast = ToastUtil.showProgress("正在导出...");
     String? exceptionMsg;
+    final selectedItems =
+        cacheItemList.where((item) => item.checked).toList();
+    final total = selectedItems.length;
+    var completed = 0;
     try {
-      for (final item in cacheItemList) {
-        if (item.checked) {
-          final result = await exportFileServer.exportFileByCacheItem(
-            item,
-            outputFileMode,
-            groupTitle,
-          );
-          if (!result.item1) {
-            errorItemList.add(Tuple2(item, result.item2 ?? "未知错误"));
-          }
+      for (final item in selectedItems) {
+        final result = await exportFileServer.exportFileByCacheItem(
+          item,
+          outputFileMode,
+          groupTitle,
+          onProgress: (fraction, message) {
+            final overall = total == 0 ? 0.0 : (completed + fraction) / total;
+            progressToast.update(
+              message: message,
+              progress: overall.clamp(0.0, 1.0),
+            );
+          },
+        );
+        completed++;
+        if (!result.item1) {
+          errorItemList.add(Tuple2(item, result.item2 ?? "未知错误"));
         }
       }
     } catch (e) {
       Log.e("导出异常: $e");
       exceptionMsg = "导出异常:$e";
     } finally {
-      cancelToast();
+      progressToast.dismiss();
     }
 
     if (exceptionMsg != null) {

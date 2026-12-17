@@ -24,7 +24,8 @@ import 'package:http/http.dart' as http;
 
 part 'preset_provider.g.dart';
 
-const openSourceUrl = 'https://github.com/molihuan/hlbmerge_flutter';
+const openSourceUrl = 'https://github.com/liuqianhe/hlbmerge_flutter_devs';
+const originalOpenSourceUrl = 'https://github.com/molihuan/hlbmerge_flutter';
 const tutorialUrl = '${openSourceUrl}/blob/master/res/tutorial/README.md';
 
 @riverpod
@@ -249,6 +250,10 @@ class PresetNotifier extends _$PresetNotifier {
     AppUtil.openUrl(openSourceUrl);
   }
 
+  void goOriginalOpenSourceUrlPage() {
+    AppUtil.openUrl(originalOpenSourceUrl);
+  }
+
   void showAboutUsDialog(BuildContext context) async {
     final navigator = Navigator.of(context);
     PackageInfo info = await PackageInfo.fromPlatform();
@@ -273,15 +278,22 @@ class PresetNotifier extends _$PresetNotifier {
                   ),
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
                   children: [
                     TextButton(
                       onPressed: () {
                         goOpenSourceUrlPage();
                       },
                       child: const Text("开源地址"),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        goOriginalOpenSourceUrlPage();
+                      },
+                      child: const Text("原地址"),
                     ),
                     TextButton(
                       onPressed: () {

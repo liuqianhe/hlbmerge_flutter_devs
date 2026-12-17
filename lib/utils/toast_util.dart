@@ -2,6 +2,33 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:toastification/toastification.dart';
 
+class _ProgressToastData {
+  final String message;
+  final double progress;
+
+  const _ProgressToastData(this.message, this.progress);
+}
+
+class ProgressToastController {
+  final ValueNotifier<_ProgressToastData> _data;
+  late final Function() _cancel;
+
+  ProgressToastController._(String message)
+      : _data = ValueNotifier(_ProgressToastData(message, 0));
+
+  void update({String? message, double? progress}) {
+    final current = _data.value;
+    _data.value = _ProgressToastData(
+      message ?? current.message,
+      (progress ?? current.progress).clamp(0.0, 1.0),
+    );
+  }
+
+  void dismiss() {
+    _cancel();
+  }
+}
+
 class ToastUtil {
   ToastUtil._();
 
@@ -81,5 +108,66 @@ class ToastUtil {
         );
       },
     );
+  }
+
+  static ProgressToastController showProgress(String msg) {
+    final controller = ProgressToastController._(msg);
+    controller._cancel = BotToast.showCustomLoading(
+      toastBuilder: (cancel) {
+        return Center(
+          child: ValueListenableBuilder<_ProgressToastData>(
+            valueListenable: controller._data,
+            builder: (context, data, _) {
+              final percent = (data.progress * 100).round();
+              return Container(
+                width: 280,
+                padding: const EdgeInsets.symmetric(
+                  vertical: 20,
+                  horizontal: 18,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.86),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      data.message,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                      ),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 14),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: data.progress,
+                        minHeight: 6,
+                        backgroundColor: Colors.white24,
+                        color: const Color(0xFF64B5F6),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '$percent%',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+    return controller;
   }
 }
