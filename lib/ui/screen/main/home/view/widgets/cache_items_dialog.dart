@@ -71,14 +71,14 @@ class _CacheItemsDialogState extends ConsumerState<CacheItemsDialog> {
         height: 500,
         margin: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(height: 18),
-            const Text(
+            Text(
               "请选择需要合并的缓存项",
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
@@ -179,18 +179,18 @@ class _CacheItemsDialogState extends ConsumerState<CacheItemsDialog> {
                                       scrollDirection: Axis.horizontal,
                                       child: Row(
                                         children: [
-                                          const Text(
+                                          Text(
                                             "路径:",
                                             style: TextStyle(
                                               fontSize: 11,
-                                              color: Colors.grey,
+                                              color: Theme.of(context).colorScheme.onSurfaceVariant,
                                             ),
                                           ),
                                           SelectableText(
                                             item.path ?? "",
                                             style: TextStyle(
                                               fontSize: 11,
-                                              color: Colors.grey,
+                                              color: Theme.of(context).colorScheme.onSurfaceVariant,
                                             ),
                                           ),
                                         ],
@@ -291,14 +291,14 @@ class _CacheItemsDialogState extends ConsumerState<CacheItemsDialog> {
                     );
                   },
                   icon: const Icon(Icons.upload),
-                  label: const Text("导出"),
+                  label: Text("导出"),
                 ),
                 FilledButton.icon(
                   onPressed: () {
                     Navigator.pop(context);
                   },
                   icon: const Icon(Icons.cancel),
-                  label: const Text("取消"),
+                  label: Text("取消"),
                 ),
               ],
             ),

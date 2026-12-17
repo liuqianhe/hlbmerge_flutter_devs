@@ -18,4 +18,8 @@ interface IShizukuFileCopy {
      * @param excludeRegex   排除的正则 (可为 null)
      */
     void zeroCopy(String src, String dest, String includeRegex, String excludeRegex, IShizukuFileCopyCallback cb);
+    /**
+     * 列出目录下的子目录名称（按名称排序），用于在 Shizuku 权限下列出受限目录（如 Android/data）
+     */
+    String[] listDirs(String path);
 }

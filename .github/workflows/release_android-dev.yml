@@ -28,7 +28,7 @@ jobs:
       # 设置flutter环境
       - uses: subosito/flutter-action@v2.14.0
         with:
-          flutter-version: 3.27.4
+          flutter-version: 3.44.9
           channel: stable
 
       # 设置JDK
@@ -90,7 +90,7 @@ jobs:
           # 带重试的构建（主要应对网络波动）
           for i in {1..2}; do
             echo "构建尝试: $i/2"
-            if flutter build apk --release --split-per-abi; then
+            if flutter build apk --release --split-per-abi --flavor dev; then
               echo "构建成功!"
               break
             else
@@ -115,9 +115,9 @@ jobs:
           name: Release ${{ github.event.inputs.tag }}
           replace: true
           files: |
-            build/app/outputs/flutter-apk/app-x86_64-release.apk
-            build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
-            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+            build/app/outputs/flutter-apk/app-dev-x86_64-release.apk
+            build/app/outputs/flutter-apk/app-dev-armeabi-v7a-release.apk
+            build/app/outputs/flutter-apk/app-dev-arm64-v8a-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

@@ -65,16 +65,16 @@ class ToastUtil {
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 15),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: Colors.black.withValues(alpha: 0.8),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const CircularProgressIndicator(),
+                const CircularProgressIndicator(color: Colors.white),
                 const SizedBox(height: 15),
-                Text(msg),
+                Text(msg, style: const TextStyle(color: Colors.white)),
               ],
             ),
           ),

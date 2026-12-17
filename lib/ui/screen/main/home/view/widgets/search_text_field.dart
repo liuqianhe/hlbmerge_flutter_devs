@@ -31,8 +31,11 @@ class SearchTextField extends ConsumerWidget {
           border: const OutlineInputBorder(),
           hintText: '请输入搜索内容',
           enabledBorder: OutlineInputBorder(),
-          focusedBorder: const OutlineInputBorder(
-            borderSide: BorderSide(color: Colors.blue, width: 2), // 聚焦状态边框颜色
+          focusedBorder: OutlineInputBorder(
+            borderSide: BorderSide(
+              color: Theme.of(context).colorScheme.primary,
+              width: 2,
+            ), // 聚焦状态边框颜色
           ),
           contentPadding: const EdgeInsets.symmetric(
             vertical: 0,

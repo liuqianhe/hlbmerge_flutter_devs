@@ -10,7 +10,6 @@ import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.result.ActivityResult
 import androidx.annotation.DrawableRes
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.hjq.permissions.OnPermissionCallback
 import com.hjq.permissions.XXPermissions
 import com.hjq.permissions.permission.PermissionLists
@@ -19,18 +18,15 @@ import com.molihuan.commonmodule.tool.AppTool
 import com.molihuan.commonmodule.tool.FileTool
 import com.molihuan.commonmodule.tool.ToastTool
 import com.molihuan.hlbmerge.App
+import com.molihuan.hlbmerge.BuildConfig
 import com.molihuan.hlbmerge.R
 import com.molihuan.hlbmerge.repository.SettingsRepository
-import com.molihuan.hlbmerge.service.copy.ShizukuFileCopy
 import com.molihuan.hlbmerge.utils.FileUtils
 import com.molihuan.hlbmerge.utils.ShizukuUtils
 import com.molihuan.hlbmerge.utils.UriUtils
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 
@@ -46,27 +42,10 @@ class PathSelectViewModel : ViewModel() {
     // 当前授权Uri权限时输入的缓存目录
     private var currGrantUriPermissionInfo: Pair<String, String>? = null
 
-    //测试
-    fun test() {
-        val srcDir = "/storage/emulated/0/Android/data/tv.danmaku.bili/download"
-        val targetDir = "/storage/emulated/0/Download/HLB站缓存视频合并/cacheCopyTempDir"
-        viewModelScope.launch(Dispatchers.IO) {
-            //复制缓存整体结构,m4s,blv文件只做0拷贝
-            ShizukuFileCopy().zeroCopyFile(srcDir, targetDir, excludeRegex = ".*\\.(m4s|blv)$")
-            //只复制m4s,blv文件
-//            ShizukuFileCopy().copyFile(srcDir, targetDir, includeRegex = ".*\\.(m4s|blv)$")
-            withContext(Dispatchers.Main) {
-                ToastTool.toast("读取缓存完成")
-            }
-        }
-    }
-
     fun init(context: Context) {
-        //test()
-
         val androidInputCachePackageName = SettingsRepository.getAndroidInputCachePackageName()
 
-        val biliAppInfoList: List<BiliAppInfo> = listOf(
+        val baseAppList = listOf(
             BiliAppInfo(
                 "哔哩哔哩",
                 "tv.danmaku.bili",
@@ -92,7 +71,34 @@ class PathSelectViewModel : ViewModel() {
                 "com.a10miaomiao.bilimiao",
                 R.mipmap.ic_bilimiao_33
             ),
-        ).map { item ->
+        )
+
+        // 仅本地 dev 版本包含额外应用列表，正式版与上游保持一致
+        val extraAppList = if (BuildConfig.ENABLE_EXTRA_BILI_APPS) {
+            val res = context.resources
+            val pkg = context.packageName
+            listOf(
+                BiliAppInfo(
+                    "哔哩哔哩(莫奈版)",
+                    "tv.danmaku.bilj",
+                    res.getIdentifier("ico_tv_danmaku_bilj", "mipmap", pkg)
+                ),
+                BiliAppInfo(
+                    "哔哩哔哩(精简版)",
+                    "tv.danmaku.bilu",
+                    res.getIdentifier("ico_bilibili", "mipmap", pkg)
+                ),
+                BiliAppInfo(
+                    "PiliPlus",
+                    "com.example.piliplus",
+                    res.getIdentifier("ico_piliplus", "mipmap", pkg)
+                ),
+            )
+        } else {
+            emptyList()
+        }
+
+        val biliAppInfoList: List<BiliAppInfo> = (baseAppList + extraAppList).map { item ->
             val isInstall = AppTool.isAppInstall(item.packageName)
             item.copy(
                 check = isInstall && (item.packageName == androidInputCachePackageName),
@@ -100,11 +106,12 @@ class PathSelectViewModel : ViewModel() {
             )
         }
 
-        if (androidInputCachePackageName == context.packageName){
+        if (androidInputCachePackageName == context.packageName) {
             //自定义输入缓存目录
-            val inputPath = SettingsRepository.getInputCacheDirPath()
+            val customPath = SettingsRepository.getCustomInputCacheDirPath()
+                ?: SettingsRepository.getInputCacheDirPath()
             _uiState.update {
-                it.copy( customInputPath = inputPath)
+                it.copy(customInputPath = customPath)
             }
         }
 
@@ -174,21 +181,25 @@ class PathSelectViewModel : ViewModel() {
                         )
 
                     currGrantUriPermissionInfo?.let { permissionInfo ->
+                        val packageName = permissionInfo.second
+                        val sourcePath = "${FileUtils.androidDataPath}/$packageName/download"
+                        SettingsRepository.setSourceCacheDirPath(sourcePath)
                         SettingsRepository.setInputCacheDirPath(permissionInfo.first)
-                        SettingsRepository.setAndroidInputCachePackageName(permissionInfo.second)
+                        SettingsRepository.setCustomInputCacheDirPath(null)
+                        SettingsRepository.setAndroidInputCachePackageName(packageName)
                         SettingsRepository.setAndroidParseCacheDataPermission(PathSelectFunctionState.HasReadWritePermission)
                         //删除拷贝的缓存结构文件
                         FileTool.deleteAllFiles(permissionInfo.first)
                         val state = _uiState.value
                         val biliAppInfoList = state.biliAppInfoList.toMutableList().map {
-                            if (it.packageName == permissionInfo.second) {
+                            if (it.packageName == packageName) {
                                 it.copy(check = true)
                             } else {
                                 it.copy(check = false)
                             }
                         }
                         _uiState.update {
-                            it.copy(biliAppInfoList = biliAppInfoList)
+                            it.copy(biliAppInfoList = biliAppInfoList, customInputPath = null)
                         }
                     }
                 }
@@ -212,10 +223,7 @@ class PathSelectViewModel : ViewModel() {
         run {
 
             if (!check) {
-                //ToastTool.toast("您已开启读取此项,无需再次开启")
-                SettingsRepository.setInputCacheDirPath("")
-                SettingsRepository.setAndroidInputCachePackageName("")
-                SettingsRepository.setAndroidParseCacheDataPermission(PathSelectFunctionState.NoReadWritePermission)
+                SettingsRepository.clearInputCacheSelection()
                 return@run
             }
 
@@ -233,13 +241,17 @@ class PathSelectViewModel : ViewModel() {
                             //设置漏洞路径
                             val vulnerabilityPath =
                                 "${FileUtils.androidDataVulnerabilityPath}/${appInfo.packageName}/download"
+                            SettingsRepository.setSourceCacheDirPath(vulnerabilityPath)
                             SettingsRepository.setInputCacheDirPath(vulnerabilityPath)
+                            SettingsRepository.setCustomInputCacheDirPath(null)
                             SettingsRepository.setAndroidInputCachePackageName(appInfo.packageName)
                             SettingsRepository.setAndroidParseCacheDataPermission(PathSelectFunctionState.HasReadWritePermission)
                             return@run
                         } else {
                             //小于安卓11直接设置Android/data路径即可,可用直接读写
+                            SettingsRepository.setSourceCacheDirPath(uriPath)
                             SettingsRepository.setInputCacheDirPath(uriPath)
+                            SettingsRepository.setCustomInputCacheDirPath(null)
                             SettingsRepository.setAndroidInputCachePackageName(appInfo.packageName)
                             SettingsRepository.setAndroidParseCacheDataPermission(PathSelectFunctionState.HasReadWritePermission)
                             return@run
@@ -259,7 +271,9 @@ class PathSelectViewModel : ViewModel() {
                     val hasPermission =
                         grantUriPermission(path = uriPath, urlPermissionLauncher)
                     if (hasPermission) {
+                        SettingsRepository.setSourceCacheDirPath(uriPath)
                         SettingsRepository.setInputCacheDirPath(inputCacheDirPath)
+                        SettingsRepository.setCustomInputCacheDirPath(null)
                         SettingsRepository.setAndroidInputCachePackageName(appInfo.packageName)
                         SettingsRepository.setAndroidParseCacheDataPermission(PathSelectFunctionState.HasReadWritePermission)
                         //删除拷贝的缓存结构文件
@@ -272,11 +286,14 @@ class PathSelectViewModel : ViewModel() {
 
                 PathSelectFunctionState.HasReadWriteShizukuPermission -> {
                     Timber.d("Shizuku模式check")
-                    SettingsRepository.setInputCacheDirPath(SettingsRepository.cacheCopyTempPath)
+                    val tempPath = SettingsRepository.cacheCopyTempPath
+                    SettingsRepository.setSourceCacheDirPath(uriPath)
+                    SettingsRepository.setInputCacheDirPath(tempPath)
+                    SettingsRepository.setCustomInputCacheDirPath(null)
                     SettingsRepository.setAndroidInputCachePackageName(appInfo.packageName)
                     SettingsRepository.setAndroidParseCacheDataPermission(PathSelectFunctionState.HasReadWriteShizukuPermission)
                     //删除拷贝的缓存结构文件
-                    FileTool.deleteAllFiles(SettingsRepository.cacheCopyTempPath)
+                    FileTool.deleteAllFiles(tempPath)
                 }
 
                 else -> {}
@@ -303,34 +320,52 @@ class PathSelectViewModel : ViewModel() {
             //将默认路径清除
             changeShowSelectCustomInputDialog(true)
         } else {
-            SettingsRepository.setInputCacheDirPath("")
-            SettingsRepository.setAndroidInputCachePackageName("")
-            SettingsRepository.setAndroidParseCacheDataPermission(PathSelectFunctionState.NoReadWritePermission)
+            SettingsRepository.clearInputCacheSelection()
         }
     }
 
     fun onCustomInputDirPathSelected(context: Context, path: String) {
-        //将预定义的选项取消
+        val normalizedPath = path.trimEnd('/')
+        val isRestricted = FileUtils.isRestrictedAndroidDataPath(normalizedPath)
+        val canDirectRead = !isRestricted || FileUtils.canAppListDir(normalizedPath)
+        val hasShizuku = ShizukuUtils.isShizukuAvailableAndHasPermission()
+
+        if (!canDirectRead && !hasShizuku) {
+            ToastTool.toast("该目录受系统限制，请先授权 Shizuku 后再选择")
+            changeShowSelectCustomInputDialog(false)
+            return
+        }
+
+        val tempPath = SettingsRepository.cacheCopyTempPath.trimEnd('/')
+        // 受限目录需要先拷贝到临时目录再由 Flutter 解析；可直接读取的目录（如 TF 卡）直接解析源文件
+        val parsePath = if (canDirectRead) normalizedPath else tempPath
+
         val state = _uiState.value
-        val appInfoList = state.biliAppInfoList.toMutableList()
-        val newAppInfoList = appInfoList.map {
-            if (it.check) {
-                it.copy(check = false)
-            } else {
-                it
-            }
+        val newAppInfoList = state.biliAppInfoList.map {
+            if (it.check) it.copy(check = false) else it
         }
         _uiState.update {
-            it.copy(biliAppInfoList = newAppInfoList, customInputPath = path)
+            it.copy(biliAppInfoList = newAppInfoList, customInputPath = normalizedPath)
         }
-        //删除拷贝的缓存结构文件
-        FileTool.deleteAllFiles(SettingsRepository.cacheCopyTempPath)
 
+        Timber.d("选择的自定义路径: $normalizedPath, parsePath: $parsePath, canDirectRead: $canDirectRead")
 
-        Timber.d("选择的自定义路径: $path")
-        SettingsRepository.setInputCacheDirPath(path)
+        //删除拷贝的缓存结构文件（如果选择的不是临时目录本身）
+        if (normalizedPath != tempPath) {
+            FileTool.deleteAllFiles(tempPath)
+        }
+
+        SettingsRepository.setCustomInputCacheDirPath(normalizedPath)
+        SettingsRepository.setSourceCacheDirPath(normalizedPath)
+        SettingsRepository.setInputCacheDirPath(parsePath)
         SettingsRepository.setAndroidInputCachePackageName(context.packageName)
-        SettingsRepository.setAndroidParseCacheDataPermission(PathSelectFunctionState.HasReadWritePermission)
+        SettingsRepository.setAndroidParseCacheDataPermission(
+            if (canDirectRead) {
+                PathSelectFunctionState.HasReadWritePermission
+            } else {
+                PathSelectFunctionState.HasReadWriteShizukuPermission
+            }
+        )
         changeShowSelectCustomInputDialog(false)
     }
 
@@ -348,7 +383,19 @@ class PathSelectViewModel : ViewModel() {
             if (grantResult != PackageManager.PERMISSION_GRANTED) {
                 return
             }
-            SettingsRepository.setInputCacheDirPath(SettingsRepository.cacheCopyTempPath)
+            val packageName = SettingsRepository.getAndroidInputCachePackageName()
+            val customPath = SettingsRepository.getCustomInputCacheDirPath()
+            if (!packageName.isNullOrBlank() && packageName != App.context.packageName) {
+                SettingsRepository.setSourceCacheDirPath("${FileUtils.androidDataPath}/$packageName/download")
+                SettingsRepository.setInputCacheDirPath(SettingsRepository.cacheCopyTempPath)
+            } else if (!customPath.isNullOrBlank()) {
+                // 重新按 Shizuku 模式处理受限自定义目录
+                SettingsRepository.setSourceCacheDirPath(customPath)
+                SettingsRepository.setInputCacheDirPath(SettingsRepository.cacheCopyTempPath)
+            } else {
+                SettingsRepository.setInputCacheDirPath(SettingsRepository.cacheCopyTempPath)
+            }
+            SettingsRepository.setAndroidParseCacheDataPermission(PathSelectFunctionState.HasReadWriteShizukuPermission)
             _uiState.update { it.copy(functionState = PathSelectFunctionState.HasReadWriteShizukuPermission) }
         }
     }

@@ -104,19 +104,33 @@ class HomeNotifier extends _$HomeNotifier with WidgetsBindingObserver {
     final errorItemList = <Tuple2<CacheItem, String>>[];
 
     final cancelToast = ToastUtil.showLoading("正在导出...");
-    for (final cacheGroup in cacheGroupList) {
-      if (cacheGroup.checked) {
-        final result = await exportFileServer.exportFileByCacheGroup(
-          cacheGroup,
-          outputFileMode,
-        );
-        errorItemList.addAll(result);
+    String? exceptionMsg;
+    try {
+      for (final cacheGroup in cacheGroupList) {
+        if (cacheGroup.checked) {
+          final result = await exportFileServer.exportFileByCacheGroup(
+            cacheGroup,
+            outputFileMode,
+          );
+          errorItemList.addAll(result);
+        }
       }
+    } catch (e) {
+      Log.e("导出异常: $e");
+      exceptionMsg = "导出异常:$e";
+    } finally {
+      cancelToast();
     }
-    cancelToast();
+
+    if (exceptionMsg != null) {
+      ToastUtil.error(exceptionMsg);
+      return;
+    }
 
     if (errorItemList.isNotEmpty) {
-      ToastUtil.error("失败数量:${errorItemList.length}");
+      final firstMsg = errorItemList.first.item2;
+      Log.e("导出失败:${errorItemList.length} $firstMsg");
+      ToastUtil.error("失败数量:${errorItemList.length}: $firstMsg");
       return;
     }
     ToastUtil.success("导出成功");
@@ -130,22 +144,36 @@ class HomeNotifier extends _$HomeNotifier with WidgetsBindingObserver {
     final errorItemList = <Tuple2<CacheItem, String>>[];
 
     final cancelToast = ToastUtil.showLoading("正在导出...");
-    for (final item in cacheItemList) {
-      if (item.checked) {
-        final result = await exportFileServer.exportFileByCacheItem(
-          item,
-          outputFileMode,
-          groupTitle,
-        );
-        if (!result.item1) {
-          errorItemList.add(Tuple2(item, result.item2 ?? "未知错误"));
+    String? exceptionMsg;
+    try {
+      for (final item in cacheItemList) {
+        if (item.checked) {
+          final result = await exportFileServer.exportFileByCacheItem(
+            item,
+            outputFileMode,
+            groupTitle,
+          );
+          if (!result.item1) {
+            errorItemList.add(Tuple2(item, result.item2 ?? "未知错误"));
+          }
         }
       }
+    } catch (e) {
+      Log.e("导出异常: $e");
+      exceptionMsg = "导出异常:$e";
+    } finally {
+      cancelToast();
     }
-    cancelToast();
+
+    if (exceptionMsg != null) {
+      ToastUtil.error(exceptionMsg);
+      return;
+    }
 
     if (errorItemList.isNotEmpty) {
-      ToastUtil.error("失败数量:${errorItemList.length}");
+      final firstMsg = errorItemList.first.item2;
+      Log.e("导出失败:${errorItemList.length} $firstMsg");
+      ToastUtil.error("失败数量:${errorItemList.length}: $firstMsg");
       return;
     }
     ToastUtil.success("导出成功");
@@ -204,10 +232,17 @@ class HomeNotifier extends _$HomeNotifier with WidgetsBindingObserver {
       return;
     }
 
-    // 开始解析
-    List<CacheGroup> cacheGroupList = _finalParseCacheData(inputCacheDirPath);
+    // 开始解析（临时目录可能已在设置中修改，重新读取最新解析目录）
+    final latestInputCacheDirPath =
+        SettingsRepository.getInputCacheDirPath();
+    List<CacheGroup> cacheGroupList =
+        _finalParseCacheData(latestInputCacheDirPath);
     state = AsyncData(
-      uiState.copyWith(cacheGroupList: cacheGroupList, hasPermission: true),
+      uiState.copyWith(
+        inputCacheDirPath: latestInputCacheDirPath,
+        cacheGroupList: cacheGroupList,
+        hasPermission: true,
+      ),
     );
     if (cacheGroupList.isEmpty) {
       ToastUtil.warning("没有找到缓存数据,请查看教程");

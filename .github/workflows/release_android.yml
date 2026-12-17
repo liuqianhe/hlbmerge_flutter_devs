@@ -14,7 +14,7 @@ jobs:
       - uses: subosito/flutter-action@v2.14.0
         with:
           # The Flutter version to make available on the path
-          flutter-version: 3.27.4
+          flutter-version: 3.44.9
           # The Flutter build release channel
           channel: # optional, default is stable
 
@@ -52,22 +52,22 @@ jobs:
 
       # 构建apk
       - name: Build APK
-        run: flutter build apk --release --split-per-abi
+        run: flutter build apk --release --split-per-abi --flavor prod
 
       - name: Upload Artifact x86_64-release.apk
         uses: actions/upload-artifact@v4.6.2
         with:
           name: app-x86_64-release
-          path: build/app/outputs/flutter-apk/app-x86_64-release.apk
+          path: build/app/outputs/flutter-apk/app-prod-x86_64-release.apk
 
       - name: Upload Artifact armeabi-v7a-release.apk
         uses: actions/upload-artifact@v4.6.2
         with:
           name: app-armeabi-v7a-release
-          path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+          path: build/app/outputs/flutter-apk/app-prod-armeabi-v7a-release.apk
 
       - name: Upload Artifact arm64-v8a-release.apk
         uses: actions/upload-artifact@v4.6.2
         with:
           name: app-arm64-v8a-release
-          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          path: build/app/outputs/flutter-apk/app-prod-arm64-v8a-release.apk

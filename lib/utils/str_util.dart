@@ -113,6 +113,12 @@ class StrUtil {
     final illegalChars = RegExp(r'[<>:"/\\|?*]');
     String sanitized = fileName.replaceAll(illegalChars, '_');
 
+    // 1.1 替换非 BMP 字符（如 emoji）：部分 TF 卡 exFAT/FUSE 会返回 EINVAL 导致创建失败
+    sanitized = sanitized.replaceAll(
+      RegExp(r'[\u{10000}-\u{10FFFF}]', unicode: true),
+      '_',
+    );
+
     // 2. 去掉首尾空格或点
     sanitized = sanitized.replaceAll(RegExp(r'^[ .]+|[ .]+$'), '_');
 

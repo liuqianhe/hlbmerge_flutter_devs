@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -61,6 +62,32 @@ class PresetNotifier extends _$PresetNotifier {
     //   return;
     // }
     SettingsRepository.setInputCacheDirPath(dirPath);
+  }
+
+  // 手动输入输出目录（支持 TF 卡等路径）
+  void setOutputDirPathByInput(String dirPath) async {
+    if (dirPath.isEmpty) {
+      ToastUtil.warning("路径不能为空");
+      return;
+    }
+    if (StrUtil.containsAnySpace(dirPath)) {
+      ToastUtil.error("路径中不能包含空格,请重新选择");
+      return;
+    }
+    try {
+      final dir = Directory(dirPath);
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+    } catch (e) {
+      ToastUtil.error("无法创建输出目录:$e");
+      return;
+    }
+    state = AsyncValue.data(
+      state.requireValue.copyWith(outputDirPath: dirPath),
+    );
+    SettingsRepository.setOutputDirPath(dirPath);
+    ToastUtil.success("已选择输出路径:$dirPath");
   }
 
   void selectOutputPath() async {

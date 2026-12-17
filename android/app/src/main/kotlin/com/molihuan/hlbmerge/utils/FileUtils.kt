@@ -25,6 +25,33 @@ object FileUtils {
     val externalStorageDownloadsPath =
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath
 
+    //判断路径是否位于受限制的 Android/data 或 Android/obb 目录下
+    fun isRestrictedAndroidDataPath(path: String): Boolean {
+        val p = try {
+            File(path).absolutePath.trimEnd('/', '\\')
+        } catch (e: Exception) {
+            path.trimEnd('/', '\\')
+        }
+        return p == androidDataPath || p.startsWith("$androidDataPath/") ||
+                p == androidObbPath || p.startsWith("$androidObbPath/")
+    }
+
+    //判断App自身是否可以直接列出该目录
+    fun canAppListDir(path: String): Boolean {
+        if (isRestrictedAndroidDataPath(path)) {
+            // Android 11+ 对 Android/data、Android/obb 有额外限制，不能仅凭 MANAGE_EXTERNAL_STORAGE 访问
+            if (AppTool.isAndroid11()) {
+                return false
+            }
+        }
+        return try {
+            val dir = File(path)
+            dir.exists() && dir.isDirectory && dir.listFiles() != null
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     //判断Android/data是否有读权限
     fun canAccessAndroidData(): Boolean {
         if (AppTool.isAndroid11()) {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -256,7 +257,7 @@ private fun CustomInputPathSection(
                 .padding(5.dp)
                 .clip(RoundedCornerShape(5.dp))
                 .fillMaxWidth()
-                .background(Color.Blue.copy(alpha = if (checked) 0.1f else 0.05f))
+                .background(if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(10.dp)
         ) {
             Row(
@@ -317,7 +318,7 @@ private fun AppInfoItem(
                 .padding(5.dp)
                 .clip(RoundedCornerShape(5.dp))
                 .fillMaxWidth()
-                .background(Color.Blue.copy(alpha = 0.1f))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(10.dp)
         ) {
             Row(
@@ -349,7 +350,7 @@ private fun AppInfoItem(
                             Text(
                                 text = "未安装",
                                 fontSize = 15.sp,
-                                color = Color.Red,
+                                color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.padding(start = 10.dp)
                             )
                         }
@@ -397,16 +398,17 @@ private fun PermissionTipsSection(
                 .padding(vertical = 10.dp, horizontal = 5.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color.Gray.copy(alpha = 0.1f))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(vertical = 15.dp, horizontal = 15.dp)
         ) {
             Text("温馨提示", fontWeight = FontWeight.Bold)
 
             Spacer(Modifier.height(5.dp))
 
+            val primaryColor = MaterialTheme.colorScheme.primary
             Text(buildAnnotatedString {
                 append("由于安卓高版本系统限制,安卓11及以上需要通过以下")
-                withStyle(style = SpanStyle(color = Color.Blue, fontWeight = FontWeight.SemiBold)){
+                withStyle(style = SpanStyle(color = primaryColor, fontWeight = FontWeight.SemiBold)){
                     append("任意一种方法")
                 }
                 append("授予权限才可读取缓存文件:\n")
@@ -420,7 +422,7 @@ private fun PermissionTipsSection(
             if (hasShizukuPermission) {
                 Text(
                     "Shizuku已授权",
-                    color = Color.Green.copy(green = 0.5f),
+                    color = Color(0xFF43A047),
                     fontWeight = FontWeight.SemiBold
                 )
             } else {

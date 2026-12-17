@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hlbmerge/ui/theme/app_theme.dart';
 import 'package:hlbmerge/utils/platform_util.dart';
 import 'package:nativeapi/nativeapi.dart';
 
@@ -37,6 +38,8 @@ _init() async {
 
   // 初始化仓库
   await AppRepository.init();
+  // 初始化主题模式
+  initAppThemeMode();
   // 初始化 FFmpeg
   await FFmpegServer.init();
 }

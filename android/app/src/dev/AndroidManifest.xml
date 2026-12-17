@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- dev 版本额外支持的客户端，仅 dev flavor 合并进清单，prod 不包含 -->
+    <queries>
+        <!-- 哔哩哔哩(莫奈版) -->
+        <package android:name="tv.danmaku.bilj" />
+        <!-- 哔哩哔哩(精简版) -->
+        <package android:name="tv.danmaku.bilu" />
+        <!-- PiliPlus -->
+        <package android:name="com.example.piliplus" />
+    </queries>
+</manifest>

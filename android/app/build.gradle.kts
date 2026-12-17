@@ -38,6 +38,24 @@ android {
 
     }
 
+    flavorDimensions += "channel"
+
+    // 构建两个版本：
+    // prod：与上游保持一致的正式版（不包含额外应用列表）
+    // dev：本地开发版（包含莫奈版/精简版/PiliPlus 等额外应用与图标）
+    productFlavors {
+        create("prod") {
+            dimension = "channel"
+            applicationIdSuffix = ""
+            buildConfigField("boolean", "ENABLE_EXTRA_BILI_APPS", "false")
+        }
+        create("dev") {
+            dimension = "channel"
+            applicationIdSuffix = ".dev"
+            buildConfigField("boolean", "ENABLE_EXTRA_BILI_APPS", "true")
+        }
+    }
+
     val releaseSigningName = "release"
 
     signingConfigs {

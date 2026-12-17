@@ -19,7 +19,7 @@ class FileScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           "导出文件",
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
@@ -54,13 +54,13 @@ class FileScreen extends ConsumerWidget {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  const Text(
+                  Text(
                     "位置:",
-                    style: TextStyle(color: Colors.grey, fontSize: 12),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
                   ),
                   SelectableText(
                     item.path,
-                    style: TextStyle(color: Colors.grey, fontSize: 12),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
                     maxLines: 1,
                   ),
                 ],

@@ -5,6 +5,8 @@ import NativePageParams
 import TupleBool
 import TupleStr
 import android.app.Activity
+import android.os.Handler
+import android.os.Looper
 import com.hjq.permissions.OnPermissionCallback
 import com.hjq.permissions.XXPermissions
 import com.hjq.permissions.permission.PermissionLists
@@ -12,12 +14,13 @@ import com.hjq.permissions.permission.base.IPermission
 import com.molihuan.commonmodule.tool.FileTool
 import com.molihuan.commonmodule.tool.ToastTool
 import com.molihuan.hlbmerge.AndroidActivity
+import com.molihuan.hlbmerge.App
 import com.molihuan.hlbmerge.repository.SettingsRepository
-import com.molihuan.hlbmerge.service.copy.BaseFileCopy
 import com.molihuan.hlbmerge.service.copy.DocumentFileCopy
 import com.molihuan.hlbmerge.service.copy.ShizukuFileCopy
 import com.molihuan.hlbmerge.utils.FileUtils
 import com.molihuan.hlbmerge.utils.ShizukuUtils
+import com.molihuan.hlbmerge.utils.UriUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -68,11 +71,11 @@ class NativeApisImpl(
                             XXPermissions.startPermissionActivity(activity)
                             return
                         }
-                        callback.invoke(Result.success(TupleBool.fail("没有读写权限")))
+                        postResult(callback, Result.success(TupleBool.fail("没有读写权限")))
                         return
                     }
                     // 在这里处理权限请求成功的逻辑
-                    callback.invoke(Result.success(TupleBool.success()))
+                    postResult(callback, Result.success(TupleBool.success()))
 
                 }
             })
@@ -99,96 +102,209 @@ class NativeApisImpl(
         return TupleStr.fail("获取默认输出目录失败")
     }
 
-    override fun copyCacheAudioVideoFile(
-        sufPathParam: String,
-        callback: (Result<TupleBool>) -> Unit
-    ) {
-        val sufPath = if (sufPathParam.startsWith(File.separator)) {
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    // 统一在主线程回调 Flutter，避免 Binder 线程直接 reply 导致回调丢失/异常
+    private fun postResult(callback: (Result<TupleBool>) -> Unit, result: Result<TupleBool>) {
+        mainHandler.post { callback.invoke(result) }
+    }
+
+    private enum class CopyMode {
+        //Shizuku 授权复制
+        SHIZUKU,
+
+        //Document Uri 授权复制
+        DOCUMENT,
+
+        //App 自身可直接读写（如 TF 卡/公共目录）
+        LOCAL
+    }
+
+    private fun chooseCopyMode(sourceRoot: String): CopyMode {
+        if (FileUtils.isRestrictedAndroidDataPath(sourceRoot)) {
+            if (ShizukuUtils.isShizukuAvailableAndHasPermission()) {
+                return CopyMode.SHIZUKU
+            }
+            if (UriUtils.hasUriPermission(App.context, sourceRoot).first != null) {
+                return CopyMode.DOCUMENT
+            }
+            throw IllegalStateException("读取 Android/data 需要 Shizuku 授权或 Uri 授权")
+        }
+        return CopyMode.LOCAL
+    }
+
+    //App 自身可直接读写的目录复制（递归，可过滤文件）
+    private fun copyLocal(src: File, dest: File, include: Regex?, exclude: Regex?) {
+        if (src.isDirectory) {
+            if (!dest.exists()) dest.mkdirs()
+            src.listFiles()?.forEach { child ->
+                copyLocal(child, File(dest, child.name), include, exclude)
+            }
+            return
+        }
+        val name = src.name
+        if (exclude != null && exclude.matches(name)) return
+        if (include != null && !include.matches(name)) return
+        dest.parentFile?.mkdirs()
+        if (dest.exists()) dest.delete()
+        src.inputStream().use { input ->
+            dest.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        }
+    }
+
+    private fun normalizeSlash(sufPathParam: String): String {
+        return if (sufPathParam.startsWith(File.separator)) {
             sufPathParam
         } else {
             File.separator + sufPathParam
         }
-        //判断是否有Shizuku权限
-        val shizukuPermission = ShizukuUtils.isShizukuAvailableAndHasPermission()
-        val fileCopy: BaseFileCopy? = if (shizukuPermission) {
-            ShizukuFileCopy()
-        } else {
-            val inputCacheDirPath = SettingsRepository.getInputCacheDirPath()
-            if (inputCacheDirPath == SettingsRepository.cacheCopyTempPath) {
-                //说明是uri授权
-                DocumentFileCopy()
-            } else {
-                null
-            }
+    }
+
+    override fun copyCacheAudioVideoFile(
+        sufPathParam: String,
+        callback: (Result<TupleBool>) -> Unit
+    ) {
+        val sufPath = normalizeSlash(sufPathParam)
+
+        val sourceRoot = SettingsRepository.getSourceCacheDirPath()
+        val parseRoot = SettingsRepository.getInputCacheDirPath()
+        if (sourceRoot.isNullOrBlank() || parseRoot.isNullOrBlank()) {
+            postResult(callback, Result.success(TupleBool.fail("缓存目录未设置")))
+            return
         }
-        if (fileCopy == null) {
-            callback.invoke(Result.success(TupleBool.success()))
+        val normalizedSource = sourceRoot.trimEnd('/')
+        val normalizedParse = parseRoot.trimEnd('/')
+
+        //直接读取源文件模式：Flutter/FFmpeg 可以直接访问源目录，无需复制
+        if (normalizedSource == normalizedParse) {
+            postResult(callback, Result.success(TupleBool.success()))
             return
         }
 
-        val inputCachePackageName = SettingsRepository.getAndroidInputCachePackageName()
-
-        val srcDir = "${FileUtils.androidDataPath}/${inputCachePackageName}/download${sufPath}"
-        val targetDir = SettingsRepository.cacheCopyTempPath + sufPath
-        Timber.d("copyCacheAudioVideoFile: $srcDir $targetDir")
+        val srcPath = normalizedSource + sufPath
+        val targetPath = normalizedParse + sufPath
+        Timber.d("copyCacheAudioVideoFile: $srcPath -> $targetPath")
 
         coroutineScope.launch(Dispatchers.IO) {
-            //只复制m4s,blv文件
-            fileCopy.copyFile(
-                srcDir,
-                targetDir,
-                includeRegex = ".*\\.(m4s|blv)$",
-                completeCallback = {
-                    callback.invoke(Result.success(TupleBool.success()))
-                },
-                errorCallback = {
-                    callback.invoke(Result.success(TupleBool.fail(it.message ?: "未知错误")))
-                })
+            try {
+                when (chooseCopyMode(normalizedSource)) {
+                    CopyMode.SHIZUKU -> {
+                        ShizukuFileCopy.instance.copyFile(
+                            srcPath,
+                            targetPath,
+                            includeRegex = ".*\\.(m4s|blv)$",
+                            completeCallback = {
+                                postResult(callback, Result.success(TupleBool.success()))
+                            },
+                            errorCallback = {
+                                postResult(callback, Result.success(TupleBool.fail(it.message ?: "未知错误")))
+                            }
+                        )
+                    }
+
+                    CopyMode.DOCUMENT -> {
+                        DocumentFileCopy().copyFile(
+                            srcPath,
+                            targetPath,
+                            includeRegex = ".*\\.(m4s|blv)$",
+                            completeCallback = {
+                                postResult(callback, Result.success(TupleBool.success()))
+                            },
+                            errorCallback = {
+                                postResult(callback, Result.success(TupleBool.fail(it.message ?: "未知错误")))
+                            }
+                        )
+                    }
+
+                    CopyMode.LOCAL -> {
+                        copyLocal(
+                            File(srcPath),
+                            File(targetPath),
+                            include = Regex(".*\\.(m4s|blv)$"),
+                            exclude = null
+                        )
+                        postResult(callback, Result.success(TupleBool.success()))
+                    }
+                }
+            } catch (e: Exception) {
+                Timber.e(e)
+                postResult(callback, Result.success(TupleBool.fail(e.message ?: "未知错误")))
+            }
         }
     }
 
     override fun copyCacheStructureFile(callback: (Result<TupleBool>) -> Unit) {
-        //判断是否有Shizuku权限
-        val shizukuPermission = ShizukuUtils.isShizukuAvailableAndHasPermission()
-        val fileCopy: BaseFileCopy? = if (shizukuPermission) {
-            ShizukuFileCopy()
-        } else {
-            val inputCacheDirPath = SettingsRepository.getInputCacheDirPath()
-            if (inputCacheDirPath == SettingsRepository.cacheCopyTempPath) {
-                //说明是uri授权
-                DocumentFileCopy()
-            } else {
-                null
-            }
+        val sourceRoot = SettingsRepository.getSourceCacheDirPath()
+        val parseRoot = SettingsRepository.getInputCacheDirPath()
+        if (sourceRoot.isNullOrBlank()) {
+            postResult(callback, Result.success(TupleBool.fail("请选择缓存来源app或目录")))
+            return
         }
-        if (fileCopy == null) {
-            callback.invoke(Result.success(TupleBool.success()))
+        if (parseRoot.isNullOrBlank()) {
+            postResult(callback, Result.success(TupleBool.fail("缓存解析目录未设置")))
+            return
+        }
+        val normalizedSource = sourceRoot.trimEnd('/')
+        val normalizedParse = parseRoot.trimEnd('/')
+
+        //直接读取源文件模式：无需复制结构
+        if (normalizedSource == normalizedParse) {
+            postResult(callback, Result.success(TupleBool.success()))
             return
         }
 
-        val inputCachePackageName = SettingsRepository.getAndroidInputCachePackageName()
-        if (inputCachePackageName.isNullOrBlank()) {
-            callback.invoke(Result.success(TupleBool.fail("请选择缓存来源app")))
-            return
-        }
-
-        val srcDir = "${FileUtils.androidDataPath}/${inputCachePackageName}/download"
-        val targetDir = SettingsRepository.cacheCopyTempPath
         coroutineScope.launch(Dispatchers.IO) {
-            //先删除拷贝缓存临时目录
-            FileTool.deleteAllFiles(SettingsRepository.cacheCopyTempPath)
-            //复制缓存整体结构,m4s,blv文件只做0拷贝
-            fileCopy.zeroCopyFile(
-                srcDir,
-                targetDir,
-                excludeRegex = ".*\\.(m4s|blv)$",
-                completeCallback = {
-                    callback.invoke(Result.success(TupleBool.success()))
-                },
-                errorCallback = {
-                    callback.invoke(Result.success(TupleBool.fail(it.message ?: "未知错误")))
-                })
+            try {
+                //先删除拷贝缓存临时目录
+                FileTool.deleteAllFiles(normalizedParse)
+                File(normalizedParse).mkdirs()
 
+                when (chooseCopyMode(normalizedSource)) {
+                    CopyMode.SHIZUKU -> {
+                        ShizukuFileCopy.instance.zeroCopyFile(
+                            normalizedSource,
+                            normalizedParse,
+                            excludeRegex = ".*\\.(m4s|blv)$",
+                            completeCallback = {
+                                postResult(callback, Result.success(TupleBool.success()))
+                            },
+                            errorCallback = {
+                                postResult(callback, Result.success(TupleBool.fail(it.message ?: "未知错误")))
+                            }
+                        )
+                    }
+
+                    CopyMode.DOCUMENT -> {
+                        DocumentFileCopy().zeroCopyFile(
+                            normalizedSource,
+                            normalizedParse,
+                            excludeRegex = ".*\\.(m4s|blv)$",
+                            completeCallback = {
+                                postResult(callback, Result.success(TupleBool.success()))
+                            },
+                            errorCallback = {
+                                postResult(callback, Result.success(TupleBool.fail(it.message ?: "未知错误")))
+                            }
+                        )
+                    }
+
+                    CopyMode.LOCAL -> {
+                        copyLocal(
+                            File(normalizedSource),
+                            File(normalizedParse),
+                            include = null,
+                            exclude = Regex(".*\\.(m4s|blv)$")
+                        )
+                        postResult(callback, Result.success(TupleBool.success()))
+                    }
+                }
+            } catch (e: Exception) {
+                Timber.e(e)
+                postResult(callback, Result.success(TupleBool.fail(e.message ?: "未知错误")))
+            }
         }
     }
 
@@ -196,7 +312,7 @@ class NativeApisImpl(
         //获取输出路径
         val outputDirPath = SettingsRepository.getOutputDirPath()
         FileUtils.refreshDirMediaStore(activity, outputDirPath)
-        callback.invoke(Result.success(TupleBool.success()))
+        postResult(callback, Result.success(TupleBool.success()))
     }
 
 }

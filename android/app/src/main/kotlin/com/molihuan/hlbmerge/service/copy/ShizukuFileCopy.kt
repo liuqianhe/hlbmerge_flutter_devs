@@ -13,7 +13,12 @@ import rikka.shizuku.Shizuku
 
 class ShizukuFileCopy : BaseFileCopy {
 
-    private var mChannel = Channel<IShizukuFileCopy>()
+    companion object {
+        // 整个进程共用一个绑定，避免重复 bindUserService 导致后续调用超时
+        val instance: ShizukuFileCopy by lazy { ShizukuFileCopy() }
+    }
+
+    private var mChannel = Channel<IShizukuFileCopy>(Channel.UNLIMITED)
     private var fileCopyService: IShizukuFileCopy? = null
 
     private val userServiceConnection = object : ServiceConnection {
@@ -48,16 +53,17 @@ class ShizukuFileCopy : BaseFileCopy {
         .version(BuildConfig.VERSION_CODE)
 
     private fun bindService() {
-        try {
-            Shizuku.bindUserService(userServiceArgs, userServiceConnection)
-        } catch (e: Throwable) {
-            e.printStackTrace()
-        }
+        Shizuku.bindUserService(userServiceArgs, userServiceConnection)
     }
 
     @Throws(TimeoutCancellationException::class)
     suspend fun getService(): IShizukuFileCopy {
-        fileCopyService?.let { return it }
+        fileCopyService?.let {
+            if (it.asBinder().pingBinder()) {
+                return it
+            }
+            fileCopyService = null
+        }
         bindService()
         return withTimeout(6000) {
             mChannel.receive()
@@ -72,6 +78,14 @@ class ShizukuFileCopy : BaseFileCopy {
         } catch (e: Throwable) {
             e.printStackTrace()
         }
+    }
+
+    /**
+     * 通过 Shizuku 用户服务列出目录下的子目录名称
+     */
+    suspend fun listDirs(path: String): Result<List<String>> = runCatching {
+        val service = getService()
+        service.listDirs(path)?.toList() ?: emptyList()
     }
 
     override suspend fun copyFile(

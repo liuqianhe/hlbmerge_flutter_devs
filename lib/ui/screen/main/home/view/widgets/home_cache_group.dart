@@ -39,7 +39,7 @@ class HomeCacheGroup extends ConsumerWidget {
             onPressed: () {
               intent.grantReadWritePermission();
             },
-            child: const Text("授权"),
+            child: Text("授权"),
           ),
         ),
       );
@@ -150,17 +150,17 @@ class HomeCacheGroup extends ConsumerWidget {
                               scrollDirection: Axis.horizontal,
                               child: Row(
                                 children: [
-                                  const Text(
+                                  Text(
                                     "路径:",
                                     style: TextStyle(
-                                      color: Colors.grey,
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                                       fontSize: 12,
                                     ),
                                   ),
                                   SelectableText(
                                     '${item.path}',
                                     style: TextStyle(
-                                      color: Colors.grey,
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                                       fontSize: 12,
                                     ),
                                     maxLines: 1,

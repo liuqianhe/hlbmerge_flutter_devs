@@ -84,12 +84,19 @@ elseif (ANDROID)
 #          COMMENT "ffmpeg_core 已自动复制到输出目录"
 #  )
 
-  # 根据架构选择不同的cmake
-  add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/xmake/build/android/${ANDROID_ABI})
-  # 将 core 库输出位置指定为构建目录
-  set_target_properties(${FFMPEG_CORE_LIB_NAME} PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${ANDROID_DEFAULT_LIBS_DIR})
-  # 添加16kb
-  target_link_options(${FFMPEG_CORE_LIB_NAME} PRIVATE "-Wl,-z,max-page-size=16384")
+  # 使用仓库内预编译的 libffmpeg_core.so（不再依赖未提交的 xmake 生成 CMakeLists）
+  set(PREBUILT_FFMPEG_CORE_SO ${CMAKE_CURRENT_SOURCE_DIR}/xmake/build/android/${ANDROID_ABI}/lib${FFMPEG_CORE_LIB_NAME}.so)
+  if (NOT EXISTS ${PREBUILT_FFMPEG_CORE_SO})
+    message(FATAL_ERROR "未找到预编译的 ${PREBUILT_FFMPEG_CORE_SO}，请先按 README 编译 ffmpeg_core")
+  endif ()
+  add_library(${FFMPEG_CORE_LIB_NAME} SHARED IMPORTED)
+  set_target_properties(${FFMPEG_CORE_LIB_NAME} PROPERTIES
+          IMPORTED_LOCATION ${PREBUILT_FFMPEG_CORE_SO}
+          IMPORTED_NO_SONAME TRUE
+  )
+  # 复制 core 库到 jniLibs，保证会被打包进 APK
+  file(MAKE_DIRECTORY ${ANDROID_DEFAULT_LIBS_DIR})
+  file(COPY ${PREBUILT_FFMPEG_CORE_SO} DESTINATION ${ANDROID_DEFAULT_LIBS_DIR})
 
 
 

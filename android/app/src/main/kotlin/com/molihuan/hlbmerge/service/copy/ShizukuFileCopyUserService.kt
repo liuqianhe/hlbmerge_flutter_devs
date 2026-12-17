@@ -29,9 +29,9 @@ class ShizukuFileCopyUserService : IShizukuFileCopy.Stub() {
                 val srcFile = File(src)
                 val destFile = File(dest)
                 copy(srcFile, destFile, includePattern, excludePattern)
-                cb?.onComplete()
-            } catch (e: Exception) {
-                cb?.onError(e.message ?: "unknown error")
+                runCatching { cb?.onComplete() }
+            } catch (e: Throwable) {
+                runCatching { cb?.onError(e.message ?: "unknown error") }
             }
         }
     }
@@ -62,6 +62,27 @@ class ShizukuFileCopyUserService : IShizukuFileCopy.Stub() {
     }
 
     /**
+     * 列出目录下的子目录名称
+     */
+    override fun listDirs(path: String?): Array<String>? {
+        if (path.isNullOrBlank()) return emptyArray()
+        return try {
+            val dir = File(path)
+            if (!dir.exists() || !dir.isDirectory) {
+                return emptyArray()
+            }
+            dir.listFiles { file -> file.isDirectory }
+                ?.map { it.name }
+                ?.sorted()
+                ?.toTypedArray()
+                ?: emptyArray()
+        } catch (e: Exception) {
+            Timber.e(e)
+            emptyArray()
+        }
+    }
+
+    /**
      * 全部拷贝,指定规则的文件进行0数据拷贝
      * @param src    源目录/文件路径
      * @param dest   目标目录/文件路径
@@ -84,9 +105,9 @@ class ShizukuFileCopyUserService : IShizukuFileCopy.Stub() {
                 val srcFile = File(src)
                 val destFile = File(dest)
                 zeroCopy(srcFile, destFile, includePattern, excludePattern)
-                cb?.onComplete()
-            } catch (e: Exception) {
-                cb?.onError(e.message ?: "unknown error")
+                runCatching { cb?.onComplete() }
+            } catch (e: Throwable) {
+                runCatching { cb?.onError(e.message ?: "unknown error") }
             }
         }
 

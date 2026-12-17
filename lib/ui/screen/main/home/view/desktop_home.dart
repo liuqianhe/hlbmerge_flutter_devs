@@ -41,7 +41,9 @@ class DesktopHome extends ConsumerWidget {
     final menuBtn = IconButton(
       icon: Icon(
         Icons.menu,
-        color: checkMultiSelectMode ? Colors.red : Colors.black,
+        color: checkMultiSelectMode
+            ? Theme.of(context).colorScheme.error
+            : Theme.of(context).colorScheme.onSurface,
       ),
       onPressed: () {
         syncIntent.changeMultiSelectMode(!checkMultiSelectMode);
@@ -129,12 +131,17 @@ class DesktopHome extends ConsumerWidget {
                       hintText: '请输入缓存文件夹路径(支持拖拽)',
                       enabledBorder: OutlineInputBorder(
                         borderSide: checkTextFieldDragging
-                            ? const BorderSide(color: Colors.blue, width: 2)
-                            : const BorderSide(color: Colors.grey),
+                            ? BorderSide(
+                                color: Theme.of(context).colorScheme.primary,
+                                width: 2,
+                              )
+                            : BorderSide(
+                                color: Theme.of(context).colorScheme.outline,
+                              ),
                       ),
-                      focusedBorder: const OutlineInputBorder(
+                      focusedBorder: OutlineInputBorder(
                         borderSide: BorderSide(
-                          color: Colors.blue,
+                          color: Theme.of(context).colorScheme.primary,
                           width: 2,
                         ), // 聚焦状态边框颜色
                       ),

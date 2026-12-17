@@ -28,8 +28,14 @@ class SettingsRepository {
   //输入缓存文件夹路径
   static const String inputCacheDirPathKey = 'inputCacheDirPath';
 
+  //临时文件目录（与安卓原生共用同一个 MMKV key）
+  static const String cacheCopyTempDirPathKey = 'cacheCopyTempDirPath';
+
   //缓存数据平台
   static const String cachePlatformKey = 'cachePlatform';
+
+  //主题模式
+  static const String themeModeKey = 'themeMode';
 
   //输出目录
   static setOutputDirPath(String? path) {
@@ -100,6 +106,74 @@ class SettingsRepository {
     SettingsRepository.setOutputDirPath(outputDir.path);
 
     return outputDir.path;
+  }
+
+  // 临时文件目录：为空表示使用默认目录（Download/HLB站缓存视频合并/cacheCopyTempDir）
+  static String? getCustomCacheCopyTempDirPath() {
+    final value = _localStorage.loadValue<String>(
+      cacheCopyTempDirPathKey,
+      defaultValue: "",
+    );
+    return value.isEmpty ? null : value;
+  }
+
+  static void setCacheCopyTempDirPath(String? path) {
+    if (path == null || path.isEmpty) {
+      _localStorage.remove(cacheCopyTempDirPathKey);
+      return;
+    }
+    _localStorage.saveValue(cacheCopyTempDirPathKey, path);
+  }
+
+  static Future<String> getCacheCopyTempDirPath() async {
+    final custom = getCustomCacheCopyTempDirPath();
+    if (custom != null) {
+      return custom;
+    }
+    final defaultPath = await runPlatformAsync<String>(
+      orElse: () {
+        return '${Directory.systemTemp.path}/hlbmerge_temp';
+      },
+      onAndroid: () async {
+        final nativeApis = NativeApis();
+        final result = await nativeApis.getExternalStorageRootPath();
+        final root = (result.data ?? '/storage/emulated/0').replaceAll(RegExp(r'/+$'), '');
+        return '$root/Download/HLB站缓存视频合并/cacheCopyTempDir';
+      },
+    );
+    return defaultPath;
+  }
+
+  //临时文件目录变更后，同步当前解析目录（仅拷贝模式：解析目录 != 源目录时）
+  static Future<void> syncInputCacheDirWithTempDir() async {
+    final source = _localStorage.loadValue<String>(
+      'androidSourceCacheDirPath',
+      defaultValue: '',
+    );
+    final input = _localStorage.loadValue<String>(
+      inputCacheDirPathKey,
+      defaultValue: '',
+    );
+    if (source.isEmpty || input.isEmpty) {
+      return;
+    }
+    if (source.replaceAll(RegExp(r'/+$'), '') !=
+        input.replaceAll(RegExp(r'/+$'), '')) {
+      final newTemp = await getCacheCopyTempDirPath();
+      setInputCacheDirPath(newTemp);
+    }
+  }
+
+  // 主题模式：system / light / dark
+  static String getThemeModeName() {
+    return _localStorage.loadValue<String>(
+      themeModeKey,
+      defaultValue: 'system',
+    );
+  }
+
+  static void setThemeModeName(String name) {
+    _localStorage.saveValue(themeModeKey, name);
   }
 
   //输入缓存文件夹路径
